@@ -18,7 +18,7 @@
 
 Cylixin is a programming language with a deliberately explicit syntax: blocks are opened with `then` and closed with type-specific terminators (`endif`, `endfor`, `endwhile`, `endfun`), function calls are prefixed with `@`, and every variable can be given an explicit type annotation. The goal is code whose structure is unambiguous at a glance, without relying on indentation.
 
-The `cylixin_compiler` in this repository takes Cylixin source, lexes and parses it into an AST, and generates LLVM IR, which is then compiled to a native executable via `clang`/`llc`. This is a from-scratch compiler front-end and backend written in Rust, using [`inkwell`](https://github.com/TheDan64/inkwell) as the LLVM binding.
+The `cylixin_compiler` in this repository takes Cylixin source, lexes and parses it into an AST, checks it, and generates LLVM IR, which is then compiled and linked into a native executable with `clang`. This is a from-scratch compiler front-end and backend written in Rust, using [`inkwell`](https://github.com/TheDan64/inkwell) as the LLVM binding.
 
 For the philosophy behind these design choices, see [Design Principles](docs/design_principles.md).
 
@@ -30,12 +30,13 @@ Cylixin is **pre-alpha**. There is no package manager and no standard library be
 |---|---|
 | Lexer | ✅ Working |
 | Parser → AST | ✅ Working |
-| LLVM IR codegen | ✅ Working (ints, longs, floats, bools, chars, strings, arrays, sets, dicts, functions) |
-| Native compilation | ✅ Working, via `clang`/`llc` on the emitted `.ll` file |
+| Semantic analysis | 🚧 Partial: catches undefined names, wrong argument counts and misplaced `break`/`return`, but doesn't check types yet |
+| LLVM IR codegen | ✅ Working for ints, longs, floats, bools, chars, strings, arrays, sets, dicts and functions, with [known bugs](https://github.com/cylixin/cylixin/issues?q=is%3Aissue+is%3Aopen+label%3Abug) |
+| Native compilation | ✅ Working, via `clang` on the emitted `.ll` file |
 | Standard library | 🚧 `write` / `writeln` and `@read` |
 | Package manager | 📋 Planned, not started |
 
-See [Architecture](docs/architecture.md) for how the pieces fit together, and [Syntax Reference](docs/syntax.md) for exactly what the language supports right now, including a few rough edges that are still being ironed out.
+See [Architecture](docs/architecture.md) for how the pieces fit together, and [Syntax Reference](docs/syntax.md) for exactly what the language supports right now, including its [Known Limitations](docs/syntax.md#known-limitations).
 
 ## A Taste of Cylixin
 
@@ -65,7 +66,7 @@ nums[1] = 99;
 @writeln(nums[1]);
 ```
 
-More constructs (labelled loops, the `endif when` / `endfor when` conditional-exit feature, sets, dictionaries, and more) are covered in the [Syntax Reference](docs/syntax.md).
+More constructs (labelled loops, `switch`, the `endif when` / `endfor when` conditional-exit feature, sets, dictionaries, keyboard input with `@read`, and more) are covered in the [Syntax Reference](docs/syntax.md).
 
 ## Getting Started
 
@@ -73,7 +74,13 @@ More constructs (labelled loops, the `endif when` / `endfor when` conditional-ex
 
 * [Rust](https://www.rust-lang.org/tools/install) (stable toolchain, 2021 edition)
 * LLVM 15 development libraries (the `llvm15-0` feature of `inkwell` is pinned in `Cargo.toml`)
-* `clang` (or `llc` plus a linker) to turn the emitted LLVM IR into a native binary
+* `clang`, which `cylixin build` calls to compile the emitted LLVM IR and link it with `runtime.c`. Clang 14 is what CI tests; 15 and 16 should also work, but clang 17 and newer don't yet ([#17](https://github.com/cylixin/cylixin/issues/17)).
+
+On Ubuntu 22.04, which is what CI uses:
+
+```bash
+sudo apt-get install llvm-15-dev libzstd-dev zlib1g-dev clang
+```
 
 ### Build the compiler
 
@@ -133,7 +140,12 @@ cylixin/
 │   │   ├── semantic/        # Semantic analysis
 │   │   ├── codegen/         # AST to LLVM IR (via inkwell)
 │   │   └── main.rs          # CLI entry point
-│   └── runtime.c            # C runtime for sets & dicts, automatically linked by cylixin build
+│   ├── code_examples/       # Example .cyx programs (CI builds all of them)
+│   └── runtime.c            # C runtime (sets, dicts, printing, @read), automatically linked by cylixin build
+├── .github/
+│   ├── workflows/           # CI checks and the /assign-me issue command
+│   ├── scripts/             # Scripts those workflows run
+│   └── ISSUE_TEMPLATE/      # Bug report and feature request templates
 ├── docs/
 │   ├── design_principles.md
 │   ├── syntax.md
@@ -149,6 +161,7 @@ Contributions are very welcome, especially given how early-stage this project is
 
 ## Community
 
+* [GitHub Discussions](https://github.com/cylixin/cylixin/discussions) for questions and ideas
 * [Instagram](https://www.instagram.com/cylixin)
 * [GitHub](https://github.com/cylixin)
 
