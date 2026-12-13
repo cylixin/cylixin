@@ -18,13 +18,13 @@ The `@` symbol for function calls is a deliberate choice to provide **visual dis
 
 We strive for a syntax that feels **logical and consistent**, even if some elements are novel. The learning curve should be manageable for developers familiar with other imperative languages.
 
-**Status:** the lexer, parser, and codegen implement the core of this syntax today, including variable declarations, typed functions, `if`/`elif`/`else`, both `for` forms, `while`, labelled `break`, and the `when` conditional-exit feature. The `when` feature's exact semantics across block types are still being finalized; see the Known Limitations section of the [Syntax Reference](syntax.md) for the current gap between intent and implementation.
+**Status:** the lexer, parser, and codegen implement the core of this syntax today, including variable declarations, typed functions, `if`/`elif`/`else`, `switch`, both `for` forms, `while`, labelled `break`/`continue`, and the `when` conditional-exit feature. The `when` feature's exact semantics across block types are still being finalized; see the Known Limitations section of the [Syntax Reference](syntax.md) for the current gap between intent and implementation.
 
 ## Performance and Efficiency
 
 We are exploring a **hybrid Ahead-of-Time (AOT) and Just-in-Time (JIT) compilation strategy** as a long-term goal. Core, essential parts of the Cylixin runtime and standard library may be compiled AOT to ensure fast startup and predictable baseline performance. Less critical or more dynamic parts of the code could be candidates for JIT compilation, provided the JIT compiler is highly efficient and introduces minimal runtime overhead.
 
-**Status today:** the compiler is AOT-only. Source is lexed, parsed, and lowered directly to LLVM IR, which is then compiled to a native binary via `clang`/`llc`. There is no JIT path yet; that remains a future direction, not a current feature.
+**Status today:** the compiler is AOT-only. Source is lexed, parsed, and lowered directly to LLVM IR, which `clang` then compiles and links into a native binary. There is no JIT path yet; that remains a future direction, not a current feature.
 
 We may also explore options for **low-level access** in the future, potentially through specific standard library modules, to allow experienced developers to fine-tune performance for critical sections of code by interacting more directly with memory and hardware features when necessary.
 
@@ -32,7 +32,7 @@ We may also explore options for **low-level access** in the future, potentially 
 
 To provide low-level capabilities without complicating the core language, we plan to offer a standard library module (e.g., `lowlevel`). This module would contain functions and types for operations such as raw memory access, bit manipulation, and Foreign Function Interface (FFI) to interact with code written in other languages like C. This approach keeps the core Cylixin language clean and safe for general use while providing powerful tools for developers who require more control.
 
-**Status:** not started. Today the only "standard library" surface is `write`/`writeln`, plus a small C runtime (`runtime.c`) backing sets and dictionaries that the compiler links against directly. There is no user-facing FFI or `lowlevel` module yet.
+**Status:** not started. Today the only "standard library" surface is the built-ins `@write`/`@writeln` and `@read`, plus a small C runtime (`runtime.c`) that backs sets, dictionaries, printing and input, and that the compiler links into every program. There is no user-facing FFI or `lowlevel` module yet.
 
 ## Future Development: Package Management
 
