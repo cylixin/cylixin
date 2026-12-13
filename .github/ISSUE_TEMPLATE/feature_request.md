@@ -1,9 +1,9 @@
 ---
-Name: Feature Request
-About: Suggest a new feature or enhancement for Cylixin
-Title: "[FEATURE] Short description of the feature"
-Labels: enhancement
-Assignees: ''
+name: Feature Request
+about: Suggest a new feature or enhancement for Cylixin
+title: "[FEATURE] "
+labels: enhancement
+assignees: ''
 
 ---
 

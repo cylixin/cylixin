@@ -56,6 +56,26 @@ Cylixin is in its early stages, so for anything bigger than a small fix, please 
 
 Keep each pull request focused on one issue. Small pull requests get reviewed much faster than large ones.
 
+### Setting Up
+
+You need Rust, the LLVM 15 development libraries, and clang 14 (15 and 16 should also work). See [Prerequisites in the README](README.md#prerequisites) for the install command. Then:
+
+```bash
+git clone https://github.com/<your-username>/cylixin.git
+cd cylixin/cylixin_compiler
+cargo build
+cargo test
+./target/debug/cylixin build code_examples/demo.cyx && ./demo
+```
+
+If `demo` prints "All features verified!", you're ready to go. If `cargo build` can't find LLVM, point it at your install, for example `export LLVM_SYS_150_PREFIX=/usr/lib/llvm-15`.
+
+The repository was reformatted with `cargo fmt` in one commit. To keep `git blame` useful, run this once in your clone so blame skips that commit:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
 ### Automated Checks
 
 Every pull request runs CI automatically:
