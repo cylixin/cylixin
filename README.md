@@ -96,6 +96,8 @@ Cylixin provides a command-line interface (CLI) for compiling source files, emit
 
 After building the compiler with `cargo build --release`, the executable is located at `target/release/cylixin` inside `cylixin_compiler/`.
 
+To put `cylixin` on your `PATH` instead, run `cargo install --path .` from `cylixin_compiler/`. The C runtime is built into the binary, so the installed command works from any directory.
+
 To compile a `.cyx` source file, run:
 
 ```bash
@@ -141,7 +143,7 @@ cylixin/
 │   │   ├── codegen/         # AST to LLVM IR (via inkwell)
 │   │   └── main.rs          # CLI entry point
 │   ├── code_examples/       # Example .cyx programs (CI builds all of them)
-│   └── runtime.c            # C runtime (sets, dicts, printing, @read), automatically linked by cylixin build
+│   └── runtime.c            # C runtime (sets, dicts, printing, @read), built into the compiler and linked by cylixin build
 ├── .github/
 │   ├── workflows/           # CI checks and the /assign-me issue command
 │   ├── scripts/             # Scripts those workflows run

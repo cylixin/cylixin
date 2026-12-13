@@ -147,16 +147,34 @@ fn compile_source(path: &str) -> String {
     ir
 }
 
+/// The C runtime, compiled into the binary so an installed `cylixin` works
+/// from any directory.
+const EMBEDDED_RUNTIME: &str = include_str!("../runtime.c");
+
+/// The runtime.c file to link against, and whether it is a temporary copy of
+/// the embedded runtime that should be deleted after linking.
+struct Runtime {
+    path: PathBuf,
+    temporary: bool,
+}
+
 /// Locate the runtime.c file.  Search order:
 ///   1. Next to the source file
 ///   2. Next to the compiler executable
-///   3. In the project root (one level up from the executable in a cargo layout)
-fn find_runtime(source_path: &str) -> PathBuf {
+///   3. In the project root (two levels up from the executable in a cargo layout)
+///   4. In the current directory
+///   5. Otherwise, the copy embedded in the binary, written to a temporary file
+fn find_runtime(source_path: &str) -> Runtime {
+    let found = |path: PathBuf| Runtime {
+        path,
+        temporary: false,
+    };
+
     // 1. Same directory as the source file
     let source_dir = Path::new(source_path).parent().unwrap_or(Path::new("."));
     let candidate = source_dir.join("runtime.c");
     if candidate.exists() {
-        return candidate;
+        return found(candidate);
     }
 
     // 2. Next to the compiler binary
@@ -164,12 +182,12 @@ fn find_runtime(source_path: &str) -> PathBuf {
         if let Some(exe_dir) = exe.parent() {
             let candidate = exe_dir.join("runtime.c");
             if candidate.exists() {
-                return candidate;
+                return found(candidate);
             }
             // 3. Cargo layout: target/debug/../.. = project root
             let candidate = exe_dir.join("../../runtime.c");
             if candidate.exists() {
-                return candidate;
+                return found(candidate);
             }
         }
     }
@@ -177,14 +195,23 @@ fn find_runtime(source_path: &str) -> PathBuf {
     // 4. CWD
     let candidate = PathBuf::from("runtime.c");
     if candidate.exists() {
-        return candidate;
+        return found(candidate);
     }
 
-    eprintln!("✗ Could not find runtime.c — looked next to source, executable, and CWD.");
-    eprintln!(
-        "  Place runtime.c in the same directory as your .cyx file, or in the compiler directory."
-    );
-    std::process::exit(1);
+    // 5. Embedded copy
+    let path = std::env::temp_dir().join(format!("cylixin-runtime-{}.c", std::process::id()));
+    std::fs::write(&path, EMBEDDED_RUNTIME).unwrap_or_else(|e| {
+        eprintln!(
+            "✗ Failed to write the built-in runtime to '{}': {}",
+            path.display(),
+            e
+        );
+        std::process::exit(1);
+    });
+    Runtime {
+        path,
+        temporary: true,
+    }
 }
 
 fn cmd_emit(args: &[String]) {
@@ -223,8 +250,13 @@ fn cmd_build(args: &[String]) {
     println!("  ✓ Written to {}", ir_path);
 
     // Find runtime.c
-    let runtime_path = find_runtime(&source_file);
-    println!("  ✓ Using runtime: {}", runtime_path.display());
+    let runtime = find_runtime(&source_file);
+    if runtime.temporary {
+        println!("  ✓ Using built-in runtime");
+    } else {
+        println!("  ✓ Using runtime: {}", runtime.path.display());
+    }
+    let runtime_path = &runtime.path;
 
     // Invoke clang
     print!("  → Linking with clang...");
@@ -240,6 +272,10 @@ fn cmd_build(args: &[String]) {
             "-lm",
         ])
         .status();
+
+    if runtime.temporary {
+        let _ = std::fs::remove_file(runtime_path);
+    }
 
     match status {
         Ok(s) if s.success() => {
@@ -261,11 +297,16 @@ fn cmd_build(args: &[String]) {
             println!(" failed");
             eprintln!("\n✗ Could not run clang: {}", e);
             eprintln!("  Make sure clang is installed and in your PATH.");
+            // A temporary copy of the built-in runtime is already deleted, so
+            // point at the file in the compiler's source tree instead.
+            let runtime_hint = if runtime.temporary {
+                "cylixin_compiler/runtime.c".to_string()
+            } else {
+                runtime_path.display().to_string()
+            };
             eprintln!(
                 "  You can link manually: clang {} {} -o {} -lm",
-                ir_path,
-                runtime_path.display(),
-                exe_path
+                ir_path, runtime_hint, exe_path
             );
             std::process::exit(1);
         }
