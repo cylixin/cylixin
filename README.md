@@ -30,7 +30,7 @@ Cylixin is **pre-alpha**. There is no package manager and no standard library be
 |---|---|
 | Lexer | ✅ Working |
 | Parser → AST | ✅ Working |
-| Semantic analysis | 🚧 Partial: catches undefined names, wrong argument counts and misplaced `break`/`return`, but doesn't check types yet |
+| Semantic analysis | 🚧 Partial: catches undefined names, wrong argument counts and types, and misplaced `break`/`return`, but most other type checks are still missing |
 | LLVM IR codegen | ✅ Working for ints, longs, floats, bools, chars, strings, arrays, sets, dicts and functions, with [known bugs](https://github.com/cylixin/cylixin/issues?q=is%3Aissue+is%3Aopen+label%3Abug) |
 | Native compilation | ✅ Working, via `clang` on the emitted `.ll` file |
 | Standard library | 🚧 `write` / `writeln` and `@read` |
