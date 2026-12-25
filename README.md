@@ -74,7 +74,7 @@ More constructs (labelled loops, `switch`, the `endif when` / `endfor when` cond
 
 * [Rust](https://www.rust-lang.org/tools/install) (stable toolchain, 2021 edition)
 * LLVM 15 development libraries (the `llvm15-0` feature of `inkwell` is pinned in `Cargo.toml`)
-* `clang`, which `cylixin build` calls to compile the emitted LLVM IR and link it with `runtime.c`. Clang 14 is what CI tests; 15 and 16 should also work, but clang 17 and newer don't yet ([#17](https://github.com/cylixin/cylixin/issues/17)).
+* `clang`, which `cylixin build` calls to compile the emitted LLVM IR and link it with `runtime.c`. CI tests clang 14 and clang 18, and any version from 14 up should work. To use a clang other than the one on your `PATH`, set `CYLIXIN_CC`, for example `CYLIXIN_CC=clang-18`.
 
 On Ubuntu 22.04, which is what CI uses:
 
