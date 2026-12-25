@@ -58,7 +58,7 @@ Keep each pull request focused on one issue. Small pull requests get reviewed mu
 
 ### Setting Up
 
-You need Rust, the LLVM 15 development libraries, and clang 14 (15 and 16 should also work). See [Prerequisites in the README](README.md#prerequisites) for the install command. Then:
+You need Rust, the LLVM 15 development libraries, and clang 14 or newer. See [Prerequisites in the README](README.md#prerequisites) for the install command. Then:
 
 ```bash
 git clone https://github.com/<your-username>/cylixin.git

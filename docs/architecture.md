@@ -14,7 +14,7 @@ source text
 src/lexer/             src/parser/               src/semantic/              src/codegen/
 ```
 
-`src/main.rs` implements a CLI that reads `.cyx` files, drives the lexer, parser, semantic check and codegen, prints progress, writes the result to a `.ll` file, and calls `clang` to link the final executable.
+`src/main.rs` implements a CLI that reads `.cyx` files, drives the lexer, parser, semantic check and codegen, prints progress, writes the result to a `.ll` file, and calls `clang` (or `$CYLIXIN_CC`) to link the final executable. It passes `-mllvm -opaque-pointers` only to clang 14, which needs it to read LLVM 15's `ptr` type; clang 17 and newer reject the flag.
 
 ## Lexer (`src/lexer/`)
 

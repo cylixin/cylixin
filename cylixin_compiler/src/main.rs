@@ -214,6 +214,29 @@ fn find_runtime(source_path: &str) -> Runtime {
     }
 }
 
+/// The C compiler used to link: `$CYLIXIN_CC` if set, otherwise `clang`.
+fn c_compiler() -> String {
+    std::env::var("CYLIXIN_CC")
+        .ok()
+        .filter(|cc| !cc.trim().is_empty())
+        .unwrap_or_else(|| "clang".to_string())
+}
+
+/// The major version of the clang at `cc`, or `None` if it can't be run or
+/// its `--version` output isn't recognised.
+fn clang_major_version(cc: &str) -> Option<u32> {
+    let output = Command::new(cc).arg("--version").output().ok()?;
+    parse_clang_major_version(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// Extract the major version from `clang --version` output, such as
+/// "Ubuntu clang version 14.0.0-1ubuntu1.1" or "Apple clang version 15.0.0".
+fn parse_clang_major_version(version_output: &str) -> Option<u32> {
+    let rest = version_output.split("clang version ").nth(1)?;
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok()
+}
+
 fn cmd_emit(args: &[String]) {
     let (source_file, output_override) = parse_file_args(args);
     let ir = compile_source(&source_file);
@@ -259,19 +282,24 @@ fn cmd_build(args: &[String]) {
     let runtime_path = &runtime.path;
 
     // Invoke clang
-    print!("  → Linking with clang...");
-    let status = Command::new("clang")
-        .args([
-            "-Wno-override-module",
-            "-mllvm",
-            "-opaque-pointers",
-            &ir_path,
-            runtime_path.to_string_lossy().as_ref(),
-            "-o",
-            &exe_path,
-            "-lm",
-        ])
-        .status();
+    let cc = c_compiler();
+    let mut clang_args: Vec<&str> = vec!["-Wno-override-module"];
+    // inkwell emits LLVM 15 IR, which uses opaque pointers (`ptr`). Clang 14
+    // only reads those behind this flag, and clang 17 and newer reject the flag.
+    if clang_major_version(&cc).is_some_and(|major| major < 15) {
+        clang_args.extend(["-mllvm", "-opaque-pointers"]);
+    }
+    let runtime_arg = runtime_path.to_string_lossy();
+    clang_args.extend([
+        ir_path.as_str(),
+        runtime_arg.as_ref(),
+        "-o",
+        exe_path.as_str(),
+        "-lm",
+    ]);
+
+    print!("  → Linking with {}...", cc);
+    let status = Command::new(&cc).args(&clang_args).status();
 
     if runtime.temporary {
         let _ = std::fs::remove_file(runtime_path);
@@ -286,7 +314,7 @@ fn cmd_build(args: &[String]) {
         }
         Ok(s) => {
             println!(" failed");
-            eprintln!("\n✗ clang exited with status {}", s);
+            eprintln!("\n✗ {} exited with status {}", cc, s);
             eprintln!(
                 "  The LLVM IR has been kept at '{}' for inspection.",
                 ir_path
@@ -295,8 +323,10 @@ fn cmd_build(args: &[String]) {
         }
         Err(e) => {
             println!(" failed");
-            eprintln!("\n✗ Could not run clang: {}", e);
-            eprintln!("  Make sure clang is installed and in your PATH.");
+            eprintln!("\n✗ Could not run {}: {}", cc, e);
+            eprintln!(
+                "  Make sure clang is installed and in your PATH, or set CYLIXIN_CC to the clang to use."
+            );
             // A temporary copy of the built-in runtime is already deleted, so
             // point at the file in the compiler's source tree instead.
             let runtime_hint = if runtime.temporary {
@@ -305,10 +335,36 @@ fn cmd_build(args: &[String]) {
                 runtime_path.display().to_string()
             };
             eprintln!(
-                "  You can link manually: clang {} {} -o {} -lm",
-                ir_path, runtime_hint, exe_path
+                "  You can link manually: {} {} {} -o {} -lm",
+                cc, ir_path, runtime_hint, exe_path
             );
             std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_clang_major_version;
+
+    #[test]
+    fn parses_clang_major_versions() {
+        let cases = [
+            (
+                "Ubuntu clang version 14.0.0-1ubuntu1.1\nTarget: x86_64-pc-linux-gnu",
+                Some(14),
+            ),
+            (
+                "clang version 18.1.3 (https://github.com/llvm/llvm-project.git)",
+                Some(18),
+            ),
+            ("Apple clang version 15.0.0 (clang-1500.3.9.4)", Some(15)),
+            ("Debian clang version 19.1.7 (3+b1)", Some(19)),
+            ("gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0", None),
+            ("", None),
+        ];
+        for (output, expected) in cases {
+            assert_eq!(parse_clang_major_version(output), expected, "{output:?}");
         }
     }
 }
