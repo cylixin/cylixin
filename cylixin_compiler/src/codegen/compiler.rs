@@ -1123,7 +1123,7 @@ impl<'ctx> Compiler<'ctx> {
         &mut self,
         name: &str,
         params: &[Param],
-        _return_type: &Option<CyType>,
+        return_type: &Option<CyType>,
         body: &[Stmt],
         end_when: &Option<EndWhen>,
     ) -> Result<(), CodegenError> {
@@ -1159,10 +1159,17 @@ impl<'ctx> Compiler<'ctx> {
         // Emit `endfun when (cond): value` guard before the implicit return.
         self.compile_end_when(end_when)?;
 
-        // if no explicit return, add void return or default
+        // If the body can reach its end without `return`, return the zero
+        // value of the declared type (0, 0.0, false, "", an empty container),
+        // or nothing for a function without a return type. This also gives
+        // unreachable blocks, such as the merge block after an if/else whose
+        // branches both return, a terminator of the right type.
         if self.current_block_needs_terminator() {
-            if _return_type.is_some() {
-                let zero = self.context.i64_type().const_int(0, false);
+            if let Some(ty) = return_type {
+                let saved_target = self.read_target_type.replace(ty.clone());
+                let zero = self.compile_expr(&Expr::EmptyLit);
+                self.read_target_type = saved_target;
+                let (zero, _) = zero?;
                 self.builder
                     .build_return(Some(&zero))
                     .map_err(|e| CodegenError::LLVMError(e.to_string()))?;
@@ -1299,5 +1306,61 @@ impl<'ctx> Compiler<'ctx> {
         // fall-through path: continue normal execution
         self.builder.position_at_end(continue_bb);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Compiler;
+    use crate::lexer::Lexer;
+    use crate::parser::Parser;
+    use inkwell::context::Context;
+
+    /// Compile `source` and check that LLVM accepts the generated module.
+    fn assert_valid_ir(source: &str) {
+        let tokens = Lexer::new(source).tokenize().expect("lexing failed");
+        let program = Parser::new(tokens).parse().expect("parsing failed");
+        let context = Context::create();
+        let mut compiler = Compiler::new(&context);
+        let ir = compiler.compile(&program).expect("codegen failed");
+        if let Err(e) = compiler.module.verify() {
+            panic!("invalid LLVM IR: {}\n{}", e.to_string(), ir);
+        }
+    }
+
+    #[test]
+    fn missing_return_yields_zero_of_declared_type() {
+        let cases = [
+            ("float", "x > 0.0", "x", "1.5"),
+            ("bool", "x", "true", "false"),
+            ("string", "x == 1", "\"one\"", "2"),
+            ("char", "x == 1", "'a'", "2"),
+            ("int", "x == 1", "7", "2"),
+        ];
+        for (ty, cond, value, arg) in cases {
+            let param_ty = match ty {
+                "float" => "float",
+                "bool" => "bool",
+                _ => "int",
+            };
+            let source = format!(
+                "fun f(x: {param_ty}): {ty} then\n    if {cond} then\n        return {value};\n    endif\nendfun\n@writeln(@f({arg}));\n"
+            );
+            assert_valid_ir(&source);
+        }
+    }
+
+    #[test]
+    fn missing_return_yields_empty_container() {
+        assert_valid_ir(
+            "fun f(x: int): arr<int> then\n    if x > 0 then\n        return [1, 2];\n    endif\nendfun\n@writeln(@f(0));\n",
+        );
+    }
+
+    #[test]
+    fn if_else_that_always_returns_is_valid() {
+        assert_valid_ir(
+            "fun isEven(n: int): bool then\n    if n % 2 == 0 then\n        return true;\n    else\n        return false;\n    endif\nendfun\n@writeln(@isEven(4));\n",
+        );
     }
 }

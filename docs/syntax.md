@@ -309,7 +309,7 @@ endfun
 
 `return;` with no expression returns from a function that has no return type.
 
-A function whose return type isn't `int` must end with a `return` as the last statement of its body. Returning from both branches of an `if`/`else` isn't enough yet ([#5](https://github.com/cylixin/cylixin/issues/5)).
+If a function with a return type reaches the end of its body without a `return`, it returns the zero value of that type: `0`, `0.0`, `false`, `'\0'`, `""`, or an empty container. The compiler doesn't warn about this yet.
 
 ### I/O (Printing and Input)
 
@@ -350,7 +350,7 @@ Expressions appear in assignments, conditions, function arguments, and indexing.
 These are gaps between the language as designed and the language as currently implemented in `cylixin_compiler`. They're listed here so contributors and early adopters aren't surprised by them, and most have an open issue that's a good place to contribute:
 
 * **`when` clause semantics are not yet unified across block types.** Today, `endif when`, `endfor when`, and `endwhile when` all compile to the same thing: an early `return value` from the enclosing function. The originally intended behavior, where `endfor`/`endwhile when` acted like a conditional labelled `break` and only `endfun when` returned from the function, has not been implemented yet.
-* **Types are only partly checked.** Type annotations aren't checked against the value ([#2](https://github.com/cylixin/cylixin/issues/2)), nor are argument types ([#3](https://github.com/cylixin/cylixin/issues/3)). Mixing `int` and `float` in one expression crashes the compiler ([#1](https://github.com/cylixin/cylixin/issues/1)), and a function whose declared return type isn't `int` must end with a `return` as its last statement ([#5](https://github.com/cylixin/cylixin/issues/5)).
+* **Types are only partly checked.** Type annotations aren't checked against the value ([#2](https://github.com/cylixin/cylixin/issues/2)), nor are argument types ([#3](https://github.com/cylixin/cylixin/issues/3)). Mixing `int` and `float` in one expression crashes the compiler ([#1](https://github.com/cylixin/cylixin/issues/1)).
 * **Operators:** `==`/`!=` don't work on strings or bools, and floats lack `<=`, `>=` and `!=` ([#6](https://github.com/cylixin/cylixin/issues/6)). `&&` and `||` always evaluate both sides ([#7](https://github.com/cylixin/cylixin/issues/7)).
 * **Variables:** `const` can be reassigned ([#11](https://github.com/cylixin/cylixin/issues/11)). Redeclaring a name inside a block overwrites the outer variable ([#12](https://github.com/cylixin/cylixin/issues/12)). Functions can't read top-level variables ([#4](https://github.com/cylixin/cylixin/issues/4)). Declaring a variable inside a loop that runs many times can overflow the stack ([#8](https://github.com/cylixin/cylixin/issues/8)).
 * **Runtime safety:** array indexes aren't bounds-checked ([#9](https://github.com/cylixin/cylixin/issues/9)), and integer division by zero crashes ([#10](https://github.com/cylixin/cylixin/issues/10)).
