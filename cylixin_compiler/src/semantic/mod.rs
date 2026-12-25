@@ -4,7 +4,7 @@
 //! First-pass checks (intentionally limited to avoid over-engineering):
 //!   1. Undefined variables (reads a name that hasn't been declared).
 //!   2. Undefined functions (calls a function that hasn't been declared or is not a builtin).
-//!   3. Wrong number of arguments to a user-defined function.
+//!   3. Wrong number or type of arguments to a user-defined function.
 //!   4. `break` / `continue` outside a loop.
 //!   5. `return` outside a function.
 //!
@@ -507,6 +507,21 @@ impl Checker {
                     args.len()
                 ));
             }
+            // Only arguments whose type can be inferred are compared, so an
+            // expression the checker can't type yet never causes a false error.
+            for (i, (arg, param)) in args.iter().zip(&sig.params).enumerate() {
+                if let Some(actual) = self.infer_type(arg) {
+                    if !Self::types_compatible(&param.type_ann, &actual) {
+                        self.error(format!(
+                            "argument {} of '{}' expects {}, got {}",
+                            i + 1,
+                            name,
+                            type_name(&param.type_ann),
+                            type_name(&actual)
+                        ));
+                    }
+                }
+            }
         } else {
             self.error(format!("call to undeclared function '{}'", name));
         }
@@ -532,6 +547,30 @@ impl Checker {
                 expr,
             } => self.infer_type(expr),
             _ => None, // too complex to infer without a full type-system
+        }
+    }
+
+    /// Whether a value of type `actual` can be passed where `expected` is
+    /// declared. `int` and `long` share a representation, and anything the
+    /// checker can't fully see (`null`, unresolved names, containers without
+    /// an element type) is accepted rather than risk a false error.
+    fn types_compatible(expected: &CyType, actual: &CyType) -> bool {
+        use CyType::*;
+        match (expected, actual) {
+            (Int | Long, Int | Long) => true,
+            (Null | Unknown(_), _) | (_, Null | Unknown(_)) => true,
+            (Arr(e), Arr(a)) | (Set(e), Set(a)) => Self::inner_compatible(e, a),
+            (Dic(ek, ev), Dic(ak, av)) => {
+                Self::inner_compatible(ek, ak) && Self::inner_compatible(ev, av)
+            }
+            _ => expected == actual,
+        }
+    }
+
+    fn inner_compatible(expected: &Option<Box<CyType>>, actual: &Option<Box<CyType>>) -> bool {
+        match (expected, actual) {
+            (Some(e), Some(a)) => Self::types_compatible(e, a),
+            _ => true,
         }
     }
 
@@ -593,5 +632,90 @@ impl Checker {
                 lty, rty
             ));
         }
+    }
+}
+
+/// A type as it's written in Cylixin source, for error messages.
+fn type_name(ty: &CyType) -> String {
+    let inner = |t: &Option<Box<CyType>>| t.as_deref().map_or("?".to_string(), type_name);
+    match ty {
+        CyType::Int => "int".into(),
+        CyType::Long => "long".into(),
+        CyType::Float => "float".into(),
+        CyType::StringType => "string".into(),
+        CyType::Char => "char".into(),
+        CyType::Bool => "bool".into(),
+        CyType::Arr(t) => format!("arr<{}>", inner(t)),
+        CyType::Set(t) => format!("set<{}>", inner(t)),
+        CyType::Dic(k, v) => format!("dic<{}, {}>", inner(k), inner(v)),
+        CyType::Null => "null".into(),
+        CyType::Unknown(name) => name.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Checker;
+    use crate::lexer::Lexer;
+    use crate::parser::Parser;
+
+    fn errors(source: &str) -> Vec<String> {
+        let tokens = Lexer::new(source).tokenize().expect("lexing failed");
+        let program = Parser::new(tokens).parse().expect("parsing failed");
+        Checker::new()
+            .check(&program)
+            .into_iter()
+            .map(|e| e.message)
+            .collect()
+    }
+
+    const F: &str = "fun f(a: int, s: string): int then\n    return a;\nendfun\n";
+
+    #[test]
+    fn correct_argument_types_pass() {
+        let source = format!(
+            "{F}var n: int = 1;\nvar name: string = \"x\";\n@writeln(@f(n, name));\n@writeln(@f(-2, \"y\"));\n"
+        );
+        assert_eq!(errors(&source), Vec::<String>::new());
+    }
+
+    #[test]
+    fn wrong_argument_type_is_reported() {
+        let source = format!("{F}@writeln(@f(\"str\", \"x\"));\n");
+        assert_eq!(
+            errors(&source),
+            ["argument 1 of 'f' expects int, got string"]
+        );
+
+        let source = format!("{F}var flag: bool = true;\n@writeln(@f(1, flag));\n");
+        assert_eq!(
+            errors(&source),
+            ["argument 2 of 'f' expects string, got bool"]
+        );
+    }
+
+    #[test]
+    fn uninferable_arguments_are_not_reported() {
+        // Calls, arithmetic, indexing and unannotated variables can't be typed
+        // by the checker yet, so they must not produce errors.
+        let source = format!(
+            "{F}var xs: arr<int> = [1, 2];\nvar m = 3;\n@writeln(@f(@f(1, \"a\") + 1, \"b\"));\n@writeln(@f(xs[0], \"c\"));\n@writeln(@f(m, \"d\"));\n"
+        );
+        assert_eq!(errors(&source), Vec::<String>::new());
+    }
+
+    #[test]
+    fn int_and_long_are_interchangeable() {
+        let source = "fun g(x: long): long then\n    return x;\nendfun\n@writeln(@g(5));\n";
+        assert_eq!(errors(source), Vec::<String>::new());
+    }
+
+    #[test]
+    fn container_element_types_are_compared() {
+        let source = "fun total(xs: arr<int>): int then\n    return 0;\nendfun\nvar names: arr<string> = [\"a\"];\nvar nums: arr<int> = [1];\n@writeln(@total(nums));\n@writeln(@total(names));\n";
+        assert_eq!(
+            errors(source),
+            ["argument 1 of 'total' expects arr<int>, got arr<string>"]
+        );
     }
 }
