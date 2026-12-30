@@ -31,7 +31,7 @@ A hand-written recursive-descent parser over the token stream, with a `ParseErro
 
 ## Semantic Analysis (`src/semantic/mod.rs`)
 
-`Checker` walks the AST once before codegen, with a scope stack, and collects every error instead of stopping at the first. It reports undefined variables and functions, wrong argument counts, `break`/`continue`/`return` in the wrong place, and switch cases that aren't matching constants. Its type checks are best-effort (`infer_type` only understands literals and annotated variables), so most type errors still reach codegen; see [#24](https://github.com/cylixin/cylixin/issues/24). It doesn't change the AST: codegen receives the same `Program` the parser produced.
+`Checker` walks the AST once before codegen, with a scope stack, and collects every error instead of stopping at the first. It reports undefined variables and functions, wrong argument counts and argument types, `break`/`continue`/`return` in the wrong place, and switch cases that aren't matching constants. Its type checks are best-effort (`infer_type` only understands literals and annotated variables), so most type errors still reach codegen; see [#24](https://github.com/cylixin/cylixin/issues/24). It doesn't change the AST: codegen receives the same `Program` the parser produced.
 
 ## Codegen (`src/codegen/`)
 
